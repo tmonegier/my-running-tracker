@@ -1,0 +1,37 @@
+# Running tracker
+
+An Angular app to record runs with GPS, keep them, and follow distance and pace over time.
+
+## Run it
+
+Needs Node 22.22.3 or later.
+
+    npm install
+    npm start        # http://localhost:4200
+    npm test
+    npm run build    # static site in dist/running-tracker/browser
+
+## Use it on a phone
+
+Browsers only give the GPS position to pages served over **HTTPS** (or `localhost`).
+Publish `dist/running-tracker/browser` on any static host, open it on the phone, and choose
+"Add to Home screen". URLs use `#`, so no rewrite rule is needed. If the app is not at the root of
+the domain, build with `npx ng build --base-href /folder/`.
+
+## Good to know
+
+- **The screen must stay on.** A web app gets no GPS while the phone is locked or another app is in
+  front. The app keeps the screen on during a run, and "Lock screen" shows a black page that ignores
+  touches in a pocket. After an interruption, the missing part counts as a straight line and is
+  dotted on the map.
+- **Runs stay on the device** (IndexedDB). Use History > Backup to save or move them.
+- Map images come from OpenStreetMap, so its servers see which area is displayed. Their free tile
+  service suits personal use; choose another provider before publishing to many people.
+
+## Code
+
+- `src/app/core/geo.ts`: filters GPS errors, measures distance, splits and best kilometre
+- `src/app/core/tracker.ts`: the run in progress (GPS, pause, screen, recovery)
+- `src/app/core/run-store.ts`: storage and backup
+- `src/app/core/stats.ts`: weekly and monthly progress, personal bests
+- `src/app/pages`, `src/app/shared`: screens, map and chart
