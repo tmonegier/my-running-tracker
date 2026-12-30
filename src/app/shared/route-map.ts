@@ -63,9 +63,14 @@ export class RouteMap {
   private readonly end = L.circleMarker([0, 0], { radius: 7, weight: 3, fillOpacity: 1 });
   private readonly halo = L.circle([0, 0], { radius: 0, stroke: false, fillOpacity: 0.15 });
 
+  private resize?: ResizeObserver;
+
   constructor() {
     afterNextRender(() => this.create());
-    inject(DestroyRef).onDestroy(() => this.map()?.remove());
+    inject(DestroyRef).onDestroy(() => {
+      this.resize?.disconnect();
+      this.map()?.remove();
+    });
 
     effect(() => {
       const map = this.map();
@@ -108,6 +113,15 @@ export class RouteMap {
     this.start.setStyle({ color: accent, fillColor: '#ffffff' });
     this.end.setStyle({ color: '#ffffff', fillColor: accent });
     this.map.set(map);
+
+    // The map takes the space the page leaves, so its size changes with the content.
+    this.resize = new ResizeObserver(() => {
+      map.invalidateSize({ pan: false });
+      const p = this.position();
+      if (!this.follow()) this.fit(map, this.points());
+      else if (p && !this.moved()) this.centre(map, p);
+    });
+    this.resize.observe(this.host().nativeElement);
   }
 
   private drawRoute(map: L.Map, points: readonly TrackPoint[], follow: boolean): void {
@@ -128,12 +142,17 @@ export class RouteMap {
     this.start.setLatLng(points[0]).addTo(this.route);
     if (!follow) {
       this.end.setLatLng(points[points.length - 1]).addTo(this.route);
-      map.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng])), {
-        padding: [28, 28],
-        maxZoom: 17,
-        animate: false,
-      });
+      this.fit(map, points);
     }
+  }
+
+  private fit(map: L.Map, points: readonly TrackPoint[]): void {
+    if (!points.length) return;
+    map.fitBounds(L.latLngBounds(points.map((p) => [p.lat, p.lng])), {
+      padding: [28, 28],
+      maxZoom: 17,
+      animate: false,
+    });
   }
 
   private centre(map: L.Map, p: L.LatLngLiteral): void {

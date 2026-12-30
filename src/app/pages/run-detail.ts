@@ -17,8 +17,26 @@ import { RouteMap } from '../shared/route-map';
   imports: [RouterLink, RouteMap],
   template: `
     <div class="page">
-      <a routerLink="/history" class="back">Back to history</a>
+      <div class="top">
+        <a routerLink="/history">Back to history</a>
+        @if (run() && !confirm()) {
+          <button type="button" (click)="confirm.set(true)">Delete</button>
+        }
+      </div>
       @if (run(); as r) {
+        @if (confirm()) {
+          <div class="confirm" role="alert">
+            <p>
+              {{
+                failed()
+                  ? 'The run could not be deleted. Try again.'
+                  : 'Delete this run? It cannot be recovered.'
+              }}
+            </p>
+            <button type="button" (click)="confirm.set(false); failed.set(false)">Keep it</button>
+            <button type="button" class="primary" (click)="remove()">Delete run</button>
+          </div>
+        }
         <div>
           <h1>{{ day(r.startedAt) }}</h1>
           <p class="muted">Started at {{ hour(r.startedAt) }}</p>
@@ -32,8 +50,8 @@ import { RouteMap } from '../shared/route-map';
         }
         @if (r.hasGap) {
           <p class="notice">
-            GPS stopped for part of this run. The dotted parts are straight lines, so the real
-            distance is probably a little longer.
+            GPS stopped for a while. The dotted parts are straight lines, so you probably ran a
+            little more.
           </p>
         }
         <dl class="stats">
@@ -61,13 +79,17 @@ import { RouteMap } from '../shared/route-map';
           }
         </dl>
         @if (splits().length) {
-          <section class="card">
-            <h2>Kilometre by kilometre</h2>
+          <section
+            class="card"
+            [style.--rows]="splits().length"
+            tabindex="0"
+            aria-label="Kilometre by kilometre"
+          >
             <table>
               <thead>
                 <tr>
                   <th scope="col">Km</th>
-                  <th scope="col"><span class="sr">Relative speed</span></th>
+                  <th scope="col">Longer is faster</th>
                   <th scope="col">Pace</th>
                 </tr>
               </thead>
@@ -81,21 +103,8 @@ import { RouteMap } from '../shared/route-map';
                 }
               </tbody>
             </table>
-            <p class="muted">A longer bar is a faster kilometre.</p>
           </section>
         }
-        <div class="delete">
-          @if (confirm()) {
-            <p>Delete this run? It cannot be recovered.</p>
-            <button type="button" (click)="confirm.set(false)">Keep it</button>
-            <button type="button" class="primary" (click)="remove()">Delete run</button>
-          } @else {
-            <button type="button" (click)="confirm.set(true)">Delete this run</button>
-          }
-          @if (failed()) {
-            <p role="alert">The run could not be deleted. Try again.</p>
-          }
-        </div>
       } @else if (store.state() !== 'loading') {
         <h1>Run not found</h1>
         <p>It may have been deleted, or recorded on another device.</p>
@@ -103,42 +112,90 @@ import { RouteMap } from '../shared/route-map';
     </div>
   `,
   styles: `
-    .back {
-      justify-self: start;
-      padding: 8px 0;
+    /* The page fits the screen: the map and the kilometre list share the space
+       that the rest leaves, and a long list scrolls inside its card. */
+    :host,
+    .page {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
+    .page {
+      width: 100%;
+      gap: 12px;
+      padding-block: 8px 12px;
+    }
+    .top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      min-height: 44px;
+    }
+    .top a {
+      padding: 10px 0;
+    }
+    .top button {
+      border: 0;
+      min-height: 44px;
+      padding: 8px 0 8px 16px;
+      color: var(--muted);
+    }
+    .confirm {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px 12px;
+    }
+    .confirm p {
+      flex-basis: 100%;
+      font-weight: 600;
+    }
+    .confirm button {
+      flex: 1;
+    }
+    .notice {
+      font-size: 14px;
+      padding: 8px 12px;
     }
     app-route-map {
-      height: 300px;
+      flex: 1.2 1 0;
+      min-height: 120px;
     }
-    .cell {
+    .stats {
+      gap: 8px 12px;
+    }
+    .card {
+      --full: calc(var(--rows) * 36px + 50px);
+      flex: 1 1 0;
+      min-height: min(var(--full), 122px);
+      max-height: var(--full);
+      padding: 0 16px 8px;
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+    tr {
+      height: 36px;
+    }
+    th,
+    td {
+      padding: 0;
+    }
+    th {
+      position: sticky;
+      top: 0;
+      background: var(--surface);
+      height: 40px;
+    }
+    .cell,
+    th:nth-child(2) {
       width: 60%;
       padding: 0 12px;
+      text-align: left;
     }
     .cell i {
       display: block;
       height: 12px;
       border-radius: 0 4px 4px 0;
       background: var(--accent);
-    }
-    .card p {
-      font-size: 14px;
-      margin-top: 8px;
-    }
-    .sr {
-      position: absolute;
-      clip-path: inset(50%);
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
-    }
-    .delete {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 12px;
-    }
-    .delete p {
-      flex-basis: 100%;
-      font-weight: 600;
     }
   `,
 })
