@@ -50,13 +50,48 @@ describe('TrackBuilder', () => {
     expect(b.distanceM).toBe(0);
   });
 
+  it('stays close to the real distance in town, where accuracy varies from 4 to 24 m', () => {
+    const b = new TrackBuilder();
+    const n = noise(7);
+    let ex = 0;
+    let ey = 0;
+    for (let s = 0; s <= 1800; s++) {
+      const accuracy = 14 + 10 * Math.sin(s / 40);
+      ex = ex * 0.975 + n() * 0.22;
+      ey = ey * 0.975 + n() * 0.22;
+      const error = accuracy / 1.5;
+      b.add(
+        { lat: 48 + (s * 3 + ey * error) * M, lng: 2 + (ex * error * M) / 0.669, accuracy },
+        s * 1000,
+      );
+    }
+    expect(Math.abs(b.distanceM / 5400 - 1)).toBeLessThan(0.08);
+    expect(b.points.some((p) => p.gap)).toBe(false);
+  });
+
+  it('does not drift when the phone says it is standing still', () => {
+    const b = new TrackBuilder();
+    for (let s = 0; s < 600; s++) {
+      b.add({ ...at(15 * Math.sin(s / 20), 12), speed: 0.1 }, s * 1000);
+    }
+    expect(b.distanceM).toBe(0);
+  });
+
+  it('still measures on a phone that always reports a speed of 0', () => {
+    const b = new TrackBuilder();
+    for (let s = 0; s <= 1000; s++) b.add({ ...at(s * 3, 8), speed: 0 }, s * 1000);
+    expect(b.distanceM).toBeGreaterThan(2950);
+    expect(b.distanceM).toBeLessThan(3010);
+  });
+
   it('ignores weak fixes and single jumps', () => {
     const b = new TrackBuilder();
     b.add(at(0), 0);
     expect(b.add(at(500, 80), 1000)).toBe('weak');
     expect(b.add(at(500), 2000)).toBe('jump');
     expect(b.add(at(9), 3000)).toBe('added');
-    expect(b.distanceM).toBeCloseTo(9, 0);
+    // Smoothing may shift it by a metre; the 500 m jump must not count.
+    expect(Math.abs(b.distanceM - 9)).toBeLessThan(2);
   });
 
   it('recovers when the first fix was wrong, without counting the jump', () => {
@@ -73,7 +108,7 @@ describe('TrackBuilder', () => {
     b.add(at(10), 3000);
     b.breakTrack();
     b.add(at(400), 4000);
-    expect(b.distanceM).toBeCloseTo(10, 0);
+    expect(Math.abs(b.distanceM - 10)).toBeLessThan(2);
     expect(b.points.at(-1)!.brk).toBe(true);
   });
 

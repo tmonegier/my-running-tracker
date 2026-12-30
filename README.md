@@ -25,6 +25,8 @@ the domain, build with `npx ng build --base-href /folder/`.
   touches in a pocket. After an interruption, the missing part counts as a straight line and is
   dotted on the map.
 - **Runs stay on the device** (IndexedDB). Use History > Backup to save or move them.
+- **Imprecise GPS points** count for less instead of being dropped, up to 40 m. The colored point shows
+  the accuracy: green up to 5 m, orange up to 15 m, red beyond.
 - Map images come from OpenStreetMap, so its servers see which area is displayed. Their free tile
   service suits personal use; choose another provider before publishing to many people.
 

@@ -193,7 +193,7 @@ export class Tracker {
     const now = Date.now();
     this.now.set(now);
     this.lastFixAt.set(now);
-    const { latitude: lat, longitude: lng, accuracy } = p.coords;
+    const { latitude: lat, longitude: lng, accuracy, speed } = p.coords;
     this.position.set({ lat, lng, accuracy });
 
     if (this.status() !== 'running') {
@@ -205,7 +205,7 @@ export class Tracker {
     const ts = p.timestamp > this.startedAt - 60_000 && p.timestamp <= now ? p.timestamp : now;
     if (ts < this.resumedAt()) return;
     const outcome = this.builder.add(
-      { lat, lng, accuracy },
+      { lat, lng, accuracy, speed },
       this.bankedMs() + ts - this.resumedAt(),
     );
     this.rawGps.set(outcome === 'weak' ? 'weak' : 'good');
