@@ -20,7 +20,11 @@ import { RouteMap } from '../shared/route-map';
       <div class="top">
         <a routerLink="/history">Back to history</a>
         @if (run() && !confirm()) {
-          <button type="button" (click)="confirm.set(true)">Delete</button>
+          <button type="button" aria-label="Delete this run" (click)="confirm.set(true)">
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 7h16M9.5 7V4.5h5V7M6.5 7l.8 12.5h9.4L17.5 7M10.3 11v5M13.7 11v5" />
+            </svg>
+          </button>
         }
       </div>
       @if (run(); as r) {
@@ -137,8 +141,18 @@ import { RouteMap } from '../shared/route-map';
     .top button {
       border: 0;
       min-height: 44px;
-      padding: 8px 0 8px 16px;
-      color: var(--muted);
+      width: 48px;
+      padding: 0;
+      margin-right: -12px;
+    }
+    .top svg {
+      width: 24px;
+      height: 24px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 1.8;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
     .confirm {
       display: flex;
