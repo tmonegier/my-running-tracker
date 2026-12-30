@@ -43,6 +43,8 @@ import { Tracker } from './core/tracker';
     }
     main {
       flex: 1;
+      display: flex;
+      flex-direction: column;
     }
     nav {
       position: sticky;

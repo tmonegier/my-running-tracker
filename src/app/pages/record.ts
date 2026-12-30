@@ -136,6 +136,12 @@ const HOLD_MS = 1000;
     }
   `,
   styles: `
+    /* Fills the space above the menu exactly, whatever the menu's height. */
+    :host {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+    }
     .record {
       max-width: 560px;
       margin: 0 auto;
@@ -143,7 +149,8 @@ const HOLD_MS = 1000;
       display: flex;
       flex-direction: column;
       gap: 14px;
-      min-height: calc(100dvh - 70px);
+      flex: 1;
+      width: 100%;
     }
     .sr {
       position: absolute;
@@ -154,7 +161,7 @@ const HOLD_MS = 1000;
     }
     app-route-map {
       flex: 1;
-      min-height: 240px;
+      min-height: 110px;
     }
     .gps {
       font-size: 15px;
