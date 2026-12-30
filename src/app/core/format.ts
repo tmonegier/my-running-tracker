@@ -40,3 +40,12 @@ export const formatDay = (ts: number) =>
   formatDate(ts, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
 
 export const formatTime = (ts: number) => formatDate(ts, { hour: '2-digit', minute: '2-digit' });
+
+/**
+ * Color of the GPS point: green up to 5 m, orange up to 15 m, red beyond.
+ * Rounded first, so that the color always agrees with the metres on screen.
+ */
+export function accuracyColor(metres: number): string {
+  const m = Math.round(metres);
+  return m > 15 ? '#d6201a' : m > 5 ? '#ef8a00' : '#0a9422';
+}

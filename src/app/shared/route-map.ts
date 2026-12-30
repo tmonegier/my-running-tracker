@@ -10,6 +10,7 @@ import {
   viewChild,
 } from '@angular/core';
 import * as L from 'leaflet';
+import { accuracyColor } from '../core/format';
 import { TrackPoint } from '../core/models';
 
 /** Draws a route on OpenStreetMap. With no network the route still shows, without the background. */
@@ -74,8 +75,9 @@ export class RouteMap {
       const map = this.map();
       const p = this.position();
       if (!map || !p) return;
-      this.halo.setLatLng(p).setRadius(p.accuracy).addTo(map);
-      this.end.setLatLng(p).addTo(map).bringToFront();
+      const color = accuracyColor(p.accuracy);
+      this.halo.setLatLng(p).setRadius(p.accuracy).setStyle({ fillColor: color }).addTo(map);
+      this.end.setLatLng(p).setStyle({ fillColor: color }).addTo(map).bringToFront();
       if (this.follow() && !this.moved()) this.centre(map, p);
     });
   }
@@ -103,7 +105,6 @@ export class RouteMap {
     const accent = css.getPropertyValue('--accent').trim() || '#c8391f';
     this.solid.setStyle({ color: accent });
     this.dashed.setStyle({ color: accent });
-    this.halo.setStyle({ fillColor: accent });
     this.start.setStyle({ color: accent, fillColor: '#ffffff' });
     this.end.setStyle({ color: '#ffffff', fillColor: accent });
     this.map.set(map);

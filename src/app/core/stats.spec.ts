@@ -1,5 +1,5 @@
 import { niceTicks } from '../shared/chart';
-import { formatDuration, formatPace, formatSpeed, paceOf } from './format';
+import { accuracyColor, formatDuration, formatPace, formatSpeed, paceOf } from './format';
 import { Run } from './models';
 import { progress, records, startOfWeek } from './stats';
 
@@ -22,6 +22,22 @@ describe('format', () => {
     expect(formatPace(null)).toBe('–:––');
     expect(formatSpeed(300)).toBe('12.0');
     expect(paceOf(10, 5000)).toBeNull();
+  });
+});
+
+describe('accuracyColor', () => {
+  it('changes above 5 m and above 15 m', () => {
+    const [green, orange, red] = [3, 10, 30].map(accuracyColor);
+    expect(new Set([green, orange, red]).size).toBe(3);
+    expect([5, 5.4, 6, 15, 15.4, 16, 80].map(accuracyColor)).toEqual([
+      green,
+      green,
+      orange,
+      orange,
+      orange,
+      red,
+      red,
+    ]);
   });
 });
 

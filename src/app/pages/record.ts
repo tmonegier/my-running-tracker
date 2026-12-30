@@ -1,6 +1,6 @@
 import { Component, DestroyRef, computed, effect, inject, signal } from '@angular/core';
 import { Router } from '@angular/router';
-import { formatDuration, formatKm, formatPace, paceOf } from '../core/format';
+import { accuracyColor, formatDuration, formatKm, formatPace, paceOf } from '../core/format';
 import { RunStore } from '../core/run-store';
 import { Tracker } from '../core/tracker';
 import { RouteMap } from '../shared/route-map';
@@ -20,8 +20,8 @@ const HOLD_MS = 1000;
         label="Map of your current position and route"
       />
 
-      <p class="gps" role="status" [class.warn]="gps().warn">
-        <i aria-hidden="true"></i>{{ gps().text }}
+      <p class="gps" role="status" [class.warn]="!gpsColor()">
+        <i aria-hidden="true" [style.background]="gpsColor()"></i>{{ gps().text }}
       </p>
 
       @if (tracker.recovered()) {
@@ -248,33 +248,36 @@ export class RecordPage {
   protected readonly holding = signal(false);
   private holdTimer?: ReturnType<typeof setTimeout>;
 
+  /** Null while there is no current position: the point is then an empty ring. */
+  protected readonly gpsColor = computed(() => {
+    const p = this.tracker.position();
+    const live = this.tracker.gps() === 'good' || this.tracker.gps() === 'weak';
+    return p && live ? accuracyColor(p.accuracy) : null;
+  });
+
   protected readonly gps = computed(() => {
     const m = Math.round(this.tracker.position()?.accuracy ?? 0);
     switch (this.tracker.gps()) {
       case 'good':
-        return { warn: false, text: `GPS ready, accurate to ${m} m` };
+        return { text: `GPS ready, accurate to ${m} m` };
       case 'weak':
-        return { warn: true, text: `GPS signal is weak (${m} m). Move into the open.` };
+        return { text: `GPS signal is weak (${m} m). Move into the open.` };
       case 'searching':
-        return { warn: true, text: 'Searching for GPS…' };
+        return { text: 'Searching for GPS…' };
       case 'denied':
         return {
-          warn: true,
           text: 'Location is blocked. Allow it for this site in your browser settings, then tap Locate me.',
         };
       case 'unavailable':
         return {
-          warn: true,
           text: 'This device has no location service, so runs cannot be recorded.',
         };
       case 'insecure':
         return {
-          warn: true,
           text: 'Location only works over HTTPS. Open the app from its https:// address.',
         };
       case 'off':
         return {
-          warn: true,
           text:
             this.tracker.status() === 'idle'
               ? 'GPS is off. Tap Locate me to check your position first.'
