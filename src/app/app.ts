@@ -53,6 +53,13 @@ import { Tracker } from './core/tracker';
       flex-direction: column;
       min-height: 100dvh;
     }
+    /* In the installed app on Android, dvh came out one address bar (56px) too tall after a
+       refresh, so the page scrolled. That app has no such bar, and svh never counts it. */
+    @media (display-mode: standalone) {
+      :host {
+        min-height: 100svh;
+      }
+    }
     main {
       flex: 1;
       display: flex;
