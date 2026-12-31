@@ -1,6 +1,7 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
 import { TestBed } from '@angular/core/testing';
+import { Auth } from './auth';
 import { Run, TrackPoint } from './models';
 import { RunStore } from './run-store';
 import { RunSync } from './run-sync';
@@ -17,34 +18,46 @@ const run = (id: string): Run => ({
   hasGap: false,
 });
 
-/** Behaves like my-running-tracker-api. */
+/** Behaves like my-running-tracker-api and Neon Auth. A token is the id of the user. */
 class FakeServer {
   runs = new Map<string, any>();
   requests: string[] = [];
   down = false;
+  /** The user whose session cookie the browser has. */
+  session: string | null = null;
 
   readonly fetch = async (url: string, init: RequestInit): Promise<Response> => {
     if (this.down) throw new TypeError('Failed to fetch');
     const { pathname, searchParams } = new URL(url, 'http://x');
+    const reply = (status: number, body?: unknown, headers = {}) =>
+      new Response(body === undefined ? null : JSON.stringify(body), { status, headers });
+    if (pathname.startsWith('/neondb/auth')) {
+      if (pathname.endsWith('/sign-in/email')) this.session = JSON.parse(init.body as string).email;
+      if (pathname.endsWith('/sign-out')) this.session = null;
+      const user = { id: this.session, email: this.session };
+      return this.session
+        ? reply(200, { user }, { 'set-auth-jwt': this.session })
+        : new Response('null');
+    }
     this.requests.push(`${init.method} ${pathname.replace('/api/runs', '')}`);
-    const reply = (status: number, body?: unknown) =>
-      new Response(body === undefined ? null : JSON.stringify(body), { status });
-    if ((init.headers as Record<string, string>)['Authorization'] !== 'Bearer good')
-      return reply(401);
-    if (pathname === '/api/key') return reply(204);
+    const user = (init.headers as Record<string, string>)['Authorization'].replace('Bearer ', '');
+    const mine = [...this.runs.values()].filter((r) => r.user === user);
     const [, id, action] = pathname.replace('/api/runs', '').split('/');
     const body = init.body ? JSON.parse(init.body as string) : null;
-    const summary = ({ points, ...r }: any) => ({ ...r, pointCount: points.length });
+    const summary = ({ points, user, ...r }: any) => ({ ...r, pointCount: points.length });
 
     if (!id && init.method === 'GET')
-      return reply(200, { total: this.runs.size, runs: [...this.runs.values()].map(summary) });
+      return reply(200, { total: mine.length, runs: mine.map(summary) });
     if (!id) {
       const known = this.runs.get(body.id);
-      if (!known) this.runs.set(body.id, { ...body, status: 'ONGOING', points: [] });
+      if (!known) this.runs.set(body.id, { ...body, user, status: 'ONGOING', points: [] });
+      // Saved before accounts existed.
+      else known.user ??= user;
+      if (known && known.user !== user) return reply(403);
       return reply(known ? 200 : 201, summary(this.runs.get(body.id)));
     }
     const r = this.runs.get(id);
-    if (!r) return reply(404);
+    if (!r || r.user !== user) return reply(404);
     if (init.method === 'DELETE') {
       this.runs.delete(id);
       return reply(204);
@@ -73,8 +86,13 @@ describe('RunSync', () => {
     TestBed.resetTestingModule();
     const store = TestBed.inject(RunStore);
     const sync = TestBed.inject(RunSync);
+    const auth = TestBed.inject(Auth);
+    const signIn = async (user = 'me') => {
+      await auth.signIn(user, 'password');
+      await sync.sync();
+    };
     await store.ready;
-    return { store, sync };
+    return { store, sync, auth, signIn };
   };
   const newDevice = () => {
     globalThis.indexedDB = new IDBFactory();
@@ -88,38 +106,72 @@ describe('RunSync', () => {
   });
   afterEach(() => vi.unstubAllGlobals());
 
-  it('contacts nobody without a key, and forgets a refused one', async () => {
+  it('contacts nobody without an account', async () => {
     const { store, sync } = await newDevice();
     await store.finish(run('a'), points(3));
     await sync.sync();
     expect(server.requests).toEqual([]);
-    await sync.connect('bad');
-    expect(sync.state()).toBe('refused');
-    expect(sync.connected()).toBe(false);
-    expect(server.requests).toEqual(['GET /api/key']);
+    expect(sync.waiting()).toBe(1);
   });
 
-  it('does not keep a key that could not be checked', async () => {
-    const { sync } = await newDevice();
-    server.down = true;
-    await sync.connect('good');
-    expect(sync.state()).toBe('offline');
-    expect(sync.connected()).toBe(false);
-    server.down = false;
-    await sync.connect('good');
+  it('asks to sign in again once the session has ended', async () => {
+    let { store, sync, auth, signIn } = await newDevice();
+    await signIn();
+    server.session = null;
+    ({ store, sync, auth, signIn } = await open());
+    expect(auth.user()).not.toBeNull();
+    await store.finish(run('a'), points(3));
+    await sync.sync();
+    expect(auth.user()).toBeNull();
+    expect(auth.expired()).toBe(true);
+    await signIn();
     expect(sync.state()).toBe('done');
+    expect(server.runs.get('a').user).toBe('me');
   });
 
-  it('sends the runs recorded before connecting, and gives them to a new device', async () => {
-    let { store, sync } = await newDevice();
+  it('stays signed in without a network', async () => {
+    let { sync, auth, signIn } = await newDevice();
+    await signIn();
+    server.down = true;
+    ({ sync, auth } = await open());
+    await sync.sync();
+    expect(sync.state()).toBe('offline');
+    expect(auth.user()?.id).toBe('me');
+  });
+
+  it('sends everything again to the first account, for runs saved before accounts existed', async () => {
+    await newDevice();
+    server.runs.set('a', { id: 'a', status: 'FINISHED', points: points(3) });
+    localStorage.setItem('runs-sent', '["a"]');
+    const { store: again, sync: later, signIn: enter } = await open();
+    await again.finish(run('a'), points(3));
+    await enter();
+    expect(server.runs.get('a').user).toBe('me');
+    expect(later.waiting()).toBe(0);
+  });
+
+  it('leaves the runs of another account alone', async () => {
+    const { store, sync, auth, signIn } = await newDevice();
+    await store.finish(run('a'), points(3));
+    await signIn('me');
+    await auth.signOut();
+    expect(auth.user()).toBeNull();
+    await signIn('you');
+    expect(sync.state()).toBe('done');
+    expect(sync.waiting()).toBe(0);
+    expect(server.runs.get('a').user).toBe('me');
+  });
+
+  it('sends the runs recorded before signing in, and gives them to a new device', async () => {
+    let { store, sync, signIn } = await newDevice();
     await store.finish(run('a'), points(5));
-    await sync.connect(' good ');
+    await signIn();
     expect(sync.state()).toBe('done');
     expect(sync.waiting()).toBe(0);
     expect(server.runs.get('a').status).toBe('FINISHED');
 
-    ({ store, sync } = await newDevice());
-    await sync.connect('good');
+    ({ store, sync, signIn } = await newDevice());
+    await signIn();
     expect(store.runs()).toEqual([
       { ...run('a'), splits: [{ distanceM: 1000, durationMs: 8765 }], bestKmMs: 8765 },
     ]);
@@ -127,8 +179,8 @@ describe('RunSync', () => {
   });
 
   it('sends only new points during a run, then finishes it', async () => {
-    const { store, sync } = await newDevice();
-    await sync.connect('good');
+    const { store, sync, signIn } = await newDevice();
+    await signIn();
     const live = (n: number) => {
       sync.sendLive({ id: 'a', startedAt: run('a').startedAt, points: points(n) });
       return vi.waitFor(() => expect(server.runs.get('a')?.points.length).toBe(n));
@@ -143,8 +195,8 @@ describe('RunSync', () => {
   });
 
   it('replaces points that this device lost in a crash', async () => {
-    let { store, sync } = await newDevice();
-    await sync.connect('good');
+    let { store, sync, signIn } = await newDevice();
+    await signIn();
     sync.sendLive({ id: 'a', startedAt: 1, points: [...points(3), point(50), point(51)] });
     await vi.waitFor(() => expect(server.runs.get('a')?.points.length).toBe(5));
     ({ store, sync } = await open());
@@ -154,9 +206,9 @@ describe('RunSync', () => {
   });
 
   it('catches up after being offline, deletions included', async () => {
-    let { store, sync } = await newDevice();
+    let { store, sync, signIn } = await newDevice();
     await store.finish(run('a'), points(3));
-    await sync.connect('good');
+    await signIn();
 
     server.down = true;
     await store.remove('a');
@@ -174,9 +226,9 @@ describe('RunSync', () => {
   });
 
   it('sends a deleted run again once it is restored from a backup', async () => {
-    const { store, sync } = await newDevice();
+    const { store, sync, signIn } = await newDevice();
     await store.finish(run('a'), points(3));
-    await sync.connect('good');
+    await signIn();
     const copy = await store.exportJson();
     await store.remove('a');
     await sync.forget('a');

@@ -1,5 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
+import { Auth } from '../core/auth';
 import {
   formatDate,
   formatDay,
@@ -12,6 +13,7 @@ import {
 import { Run } from '../core/models';
 import { RunStore } from '../core/run-store';
 import { RunSync } from '../core/run-sync';
+import { Tracker } from '../core/tracker';
 
 @Component({
   selector: 'app-history',
@@ -52,37 +54,30 @@ import { RunSync } from '../core/run-sync';
       }
 
       <section class="backup">
-        <h2>Online copy</h2>
-        @if (sync.connected()) {
-          <p role="status">{{ syncText() }}</p>
+        <h2>Account</h2>
+        @if (auth.user(); as user) {
+          <p>Signed in as {{ user.email }}</p>
+          <p class="muted" role="status">{{ syncText() }}</p>
           <div>
             <button type="button" [disabled]="sync.state() === 'busy'" (click)="sync.sync()">
               Sync now
             </button>
-            <button type="button" (click)="sync.disconnect()">Disconnect</button>
-          </div>
-        } @else {
-          <p class="muted">
-            Enter your access key to keep a copy of your runs on your server. They are then sent on
-            their own, also during a run.
-          </p>
-          @if (keyError()) {
-            <p class="notice" role="alert">{{ keyError() }}</p>
-          }
-          <form (submit)="connect($event, key)">
-            <input
-              #key
-              type="password"
-              name="key"
-              autocomplete="current-password"
-              aria-label="Access key"
-              placeholder="Access key"
-              required
-            />
-            <button type="submit" [disabled]="sync.state() === 'checking'">
-              {{ sync.state() === 'checking' ? 'Checking…' : 'Connect' }}
+            <button
+              type="button"
+              [disabled]="leaving() || tracker.status() !== 'idle'"
+              (click)="signOut()"
+            >
+              Sign out
             </button>
-          </form>
+          </div>
+          @if (signOutFailed()) {
+            <p class="notice" role="alert">
+              You are still signed in, because the server cannot be reached. Try again later.
+            </p>
+          }
+        } @else {
+          <p class="muted">Your session has ended. Sign in again to save your runs online.</p>
+          <a class="button" routerLink="/sign-in">Sign in</a>
         }
       </section>
 
@@ -148,22 +143,6 @@ import { RunSync } from '../core/run-sync';
     .backup {
       margin-top: 12px;
     }
-    form {
-      display: flex;
-      gap: 12px;
-      width: 100%;
-    }
-    form input {
-      flex: 1;
-      min-width: 0;
-      min-height: 48px;
-      padding: 10px 14px;
-      font: inherit;
-      color: var(--ink);
-      background: var(--surface);
-      border: 1px solid var(--axis);
-      border-radius: 10px;
-    }
     .backup div {
       display: flex;
       flex-wrap: wrap;
@@ -174,6 +153,12 @@ import { RunSync } from '../core/run-sync';
 export class HistoryPage {
   protected readonly store = inject(RunStore);
   protected readonly sync = inject(RunSync);
+  protected readonly auth = inject(Auth);
+  /** Signing out waits until the run in progress is finished. */
+  protected readonly tracker = inject(Tracker);
+  private readonly router = inject(Router);
+  protected readonly leaving = signal(false);
+  protected readonly signOutFailed = signal(false);
   protected readonly message = signal('');
   protected readonly syncText = computed(() => {
     const n = this.sync.waiting();
@@ -186,7 +171,7 @@ export class HistoryPage {
       case 'failed':
         return `The server had a problem.${waiting} Try again later.`;
       default:
-        return waiting.trim() || 'Your runs are saved on your server.';
+        return waiting.trim() || 'Your runs are saved online.';
     }
   });
   protected readonly km = formatKm;
@@ -207,22 +192,18 @@ export class HistoryPage {
     return [...groups.values()];
   });
 
-  protected readonly keyError = computed(() => {
-    switch (this.sync.state()) {
-      case 'refused':
-        return 'The server refused this key. Check it and try again.';
-      case 'offline':
-        return 'The server cannot be reached, so the key could not be checked. Try again.';
-      case 'failed':
-        return 'The server had a problem, so the key could not be checked. Try again later.';
-      default:
-        return '';
+  /** The runs stay on this device. */
+  protected async signOut(): Promise<void> {
+    this.leaving.set(true);
+    this.signOutFailed.set(false);
+    try {
+      await this.auth.signOut();
+      await this.router.navigateByUrl('/sign-in');
+    } catch {
+      this.signOutFailed.set(true);
+    } finally {
+      this.leaving.set(false);
     }
-  });
-
-  protected connect(event: Event, input: HTMLInputElement): void {
-    event.preventDefault();
-    void this.sync.connect(input.value);
   }
 
   protected async save(): Promise<void> {

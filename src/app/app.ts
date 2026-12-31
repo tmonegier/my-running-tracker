@@ -1,5 +1,8 @@
-import { Component, inject } from '@angular/core';
-import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { Component, effect, inject } from '@angular/core';
+import { toSignal } from '@angular/core/rxjs-interop';
+import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
+import { map } from 'rxjs';
+import { Auth } from './core/auth';
 import { formatDuration, formatKm } from './core/format';
 import { Tracker } from './core/tracker';
 
@@ -8,32 +11,34 @@ import { Tracker } from './core/tracker';
   imports: [RouterOutlet, RouterLink, RouterLinkActive],
   template: `
     <main><router-outlet /></main>
-    <nav aria-label="Main">
-      <a
-        routerLink="/"
-        routerLinkActive="on"
-        [routerLinkActiveOptions]="{ exact: true }"
-        ariaCurrentWhenActive="page"
-      >
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <circle cx="12" cy="12" r="8.5" />
-          <circle cx="12" cy="12" r="3.5" class="dot" />
-        </svg>
-        @if (tracker.status() === 'idle') {
-          Run
-        } @else {
-          {{ km(tracker.distanceM()) }} km, {{ time(tracker.elapsedMs()) }}
-        }
-      </a>
-      <a routerLink="/history" routerLinkActive="on" ariaCurrentWhenActive="page">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h10" /></svg>
-        History
-      </a>
-      <a routerLink="/progress" routerLinkActive="on" ariaCurrentWhenActive="page">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-6M12 20V9M19 20V4" /></svg>
-        Progress
-      </a>
-    </nav>
+    @if (!signingIn() || tracker.status() !== 'idle') {
+      <nav aria-label="Main">
+        <a
+          routerLink="/"
+          routerLinkActive="on"
+          [routerLinkActiveOptions]="{ exact: true }"
+          ariaCurrentWhenActive="page"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="12" r="8.5" />
+            <circle cx="12" cy="12" r="3.5" class="dot" />
+          </svg>
+          @if (tracker.status() === 'idle') {
+            Run
+          } @else {
+            {{ km(tracker.distanceM()) }} km, {{ time(tracker.elapsedMs()) }}
+          }
+        </a>
+        <a routerLink="/history" routerLinkActive="on" ariaCurrentWhenActive="page">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6.5h16M4 12h16M4 17.5h10" /></svg>
+          History
+        </a>
+        <a routerLink="/progress" routerLinkActive="on" ariaCurrentWhenActive="page">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-6M12 20V9M19 20V4" /></svg>
+          Progress
+        </a>
+      </nav>
+    }
   `,
   styles: `
     :host {
@@ -91,6 +96,24 @@ import { Tracker } from './core/tracker';
 })
 export class App {
   protected readonly tracker = inject(Tracker);
+  private readonly router = inject(Router);
+  private readonly auth = inject(Auth);
+  /** The sign-in screen has the whole page, unless a run is in progress. */
+  protected readonly signingIn = toSignal(
+    this.router.events.pipe(map(() => this.router.url === '/sign-in')),
+  );
   protected readonly km = formatKm;
   protected readonly time = formatDuration;
+
+  constructor() {
+    // The session can end while a screen is open. A run in progress can still be finished.
+    effect(() => {
+      if (this.auth.expired() && this.tracker.status() === 'idle') {
+        void this.tracker.ready.then(() => {
+          if (this.tracker.status() === 'idle') return this.router.navigateByUrl('/sign-in');
+          return;
+        });
+      }
+    });
+  }
 }

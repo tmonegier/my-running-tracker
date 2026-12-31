@@ -1,30 +1,32 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
+import { Auth, SignedOutError } from './auth';
 import { Draft, Run, TrackPoint } from './models';
 import { ApiError, BATCH, RunApi } from './run-api';
 import { RunStore } from './run-store';
+import { read, write } from './storage';
 
-const KEY = 'api-key';
+/** The user whose account the sent runs are in. */
+const OWNER = 'runs-owner';
 const SENT = 'runs-sent';
 const DELETED = 'runs-deleted';
 
 /**
  * Keeps a copy of the runs on the server. The phone stays the reference: runs are saved
- * there first, so recording never depends on the network, and are sent when possible.
+ * there first, so recording never depends on the network, and are sent when possible, to
+ * the account of the signed-in user.
  */
 @Injectable({ providedIn: 'root' })
 export class RunSync {
   private readonly store = inject(RunStore);
+  private readonly auth = inject(Auth);
 
-  private readonly key = signal(read(KEY) ?? '');
   /** Runs the server has in full. */
   private readonly sent = signal(readIds(SENT));
+  private owner = read(OWNER);
   /** Runs deleted here that the server may still have. */
   private deleted = readIds(DELETED);
 
-  readonly connected = computed(() => this.key() !== '');
-  readonly state = signal<'idle' | 'checking' | 'busy' | 'done' | 'offline' | 'refused' | 'failed'>(
-    'idle',
-  );
+  readonly state = signal<'idle' | 'busy' | 'done' | 'offline' | 'failed'>('idle');
   readonly waiting = computed(() => this.store.runs().filter((r) => !this.sent().has(r.id)).length);
 
   /** One operation at a time, so that a run is never sent and deleted at once. */
@@ -34,29 +36,10 @@ export class RunSync {
   private livePending = false;
 
   constructor() {
+    // The access key that earlier versions used instead of an account.
+    write('api-key', null);
     window.addEventListener('online', () => void this.sync());
     void this.sync();
-  }
-
-  /** Asks the server to check the key, and keeps it only if it is right. */
-  async connect(key: string): Promise<void> {
-    key = key.trim();
-    // Other characters cannot be sent in a header, so they cannot be part of the key.
-    if (!/^[\x21-\x7e]+$/.test(key)) return this.state.set('refused');
-    this.state.set('checking');
-    try {
-      await new RunApi(key).checkKey();
-    } catch (e) {
-      return this.fail(e);
-    }
-    this.setKey(key);
-    await this.sync();
-  }
-
-  /** Runs stay both on this device and on the server. */
-  disconnect(): void {
-    this.setKey('');
-    this.state.set('idle');
   }
 
   /** Sends what the server lacks, then fetches what this device lacks. */
@@ -88,7 +71,12 @@ export class RunSync {
       for (const run of this.store.runs()) {
         if (this.sent().has(run.id)) continue;
         await attempt(async () => {
-          await this.upload(api, run, await this.store.track(run.id));
+          try {
+            await this.upload(api, run, await this.store.track(run.id));
+          } catch (e) {
+            // Someone else used this phone before: the run is safe in their account.
+            if (!(e instanceof ApiError && e.status === 403)) throw e;
+          }
           this.markSent(run.id);
         });
       }
@@ -162,15 +150,19 @@ export class RunSync {
 
   private enqueue(work: (api: RunApi) => Promise<void>): Promise<void> {
     const next = this.queue.then(async () => {
-      const key = this.key();
-      if (!key) return;
+      const user = this.auth.user();
+      if (!user) return;
+      if (this.owner !== user.id) {
+        // Another account, or the first one: it has none of the runs yet.
+        this.setSent([]);
+        this.live = null;
+        this.owner = user.id;
+        write(OWNER, user.id);
+      }
       try {
-        await work(new RunApi(key));
+        await work(new RunApi(() => this.auth.apiToken(user.id)));
       } catch (e) {
-        // The key was changed meanwhile, so this failure says nothing about the new one.
-        if (this.key() !== key) return;
         this.fail(e);
-        if (this.state() === 'refused') this.setKey('');
       }
     });
     this.queue = next;
@@ -178,13 +170,9 @@ export class RunSync {
   }
 
   private fail(e: unknown): void {
-    if (!(e instanceof ApiError)) this.state.set('offline');
-    else this.state.set(e.status === 401 ? 'refused' : 'failed');
-  }
-
-  private setKey(key: string): void {
-    this.key.set(key);
-    write(KEY, key);
+    if (e instanceof SignedOutError) return this.state.set('idle');
+    if (e instanceof ApiError && e.status === 401) this.auth.dropToken();
+    this.state.set(e instanceof ApiError ? 'failed' : 'offline');
   }
 
   private markSent(id: string): void {
@@ -202,28 +190,11 @@ export class RunSync {
   }
 }
 
-// Losing these is harmless, because sending a run twice changes nothing. So a browser
-// that blocks storage only costs repeated work.
-function read(name: string): string | null {
-  try {
-    return localStorage.getItem(name);
-  } catch {
-    return null;
-  }
-}
-
+// Losing these is harmless, because sending a run twice changes nothing.
 function readIds(name: string): Set<string> {
   try {
     return new Set<string>(JSON.parse(read(name) ?? '[]'));
   } catch {
     return new Set();
-  }
-}
-
-function write(name: string, value: string): void {
-  try {
-    localStorage.setItem(name, value);
-  } catch {
-    // Kept in memory until the app closes.
   }
 }
