@@ -49,7 +49,7 @@ address in the trusted domains of Neon Auth.
 
 - `src/app/core/geo.ts`: filters GPS errors, measures distance, splits and best kilometre
 - `src/app/core/tracker.ts`: the run in progress (GPS, pause, screen, recovery)
-- `src/app/core/run-store.ts`: storage and backup
+- `src/app/core/run-store.ts`: storage on the device
 - `src/app/core/auth.ts`: the signed-in user, and the token for the API
 - `src/app/core/run-sync.ts`, `run-api.ts`: copy of the runs on the server
 - `src/app/core/stats.ts`: weekly and monthly progress, personal bests

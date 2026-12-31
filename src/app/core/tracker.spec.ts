@@ -1,6 +1,6 @@
 import 'fake-indexeddb/auto';
 import { TestBed } from '@angular/core/testing';
-import { parseBackup, RunStore } from './run-store';
+import { RunStore } from './run-store';
 import { Tracker } from './tracker';
 
 describe('Tracker with storage', () => {
@@ -70,13 +70,6 @@ describe('Tracker with storage', () => {
     expect(saved.distanceM).toBeCloseTo(330, 0);
     expect(saved.durationMs).toBe(112_000);
     expect((await store.track(id)).length).toBe(13);
-
-    const copy = await store.exportJson();
-    await store.remove(id);
-    expect(store.runs().length).toBe(0);
-    expect(await store.importJson(copy)).toBe(1);
-    expect(await store.importJson(copy)).toBe(1);
-    expect(store.runs().length).toBe(1);
   });
 
   it('goes back to idle when location is refused at the start', async () => {
@@ -85,13 +78,5 @@ describe('Tracker with storage', () => {
     fail({ code: 1, PERMISSION_DENIED: 1 } as GeolocationPositionError);
     await vi.waitFor(() => expect(tracker.status()).toBe('idle'));
     await vi.waitFor(() => expect(tracker.gps()).toBe('denied'));
-  });
-
-  it('refuses files that are not a valid backup', () => {
-    expect(() => parseBackup('nope')).toThrow('not a backup');
-    expect(() => parseBackup('null')).toThrow('not a backup');
-    expect(() => parseBackup('{"app":"running-tracker","version":1,"runs":[{"id":"x"}]}')).toThrow(
-      'damaged',
-    );
   });
 });

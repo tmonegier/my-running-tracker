@@ -224,17 +224,4 @@ describe('RunSync', () => {
     expect([...server.runs.keys()]).toEqual(['b']);
     expect(store.runs().map((r) => r.id)).toEqual(['b']);
   });
-
-  it('sends a deleted run again once it is restored from a backup', async () => {
-    const { store, sync, signIn } = await newDevice();
-    await store.finish(run('a'), points(3));
-    await signIn();
-    const copy = await store.exportJson();
-    await store.remove('a');
-    await sync.forget('a');
-    expect(server.runs.size).toBe(0);
-    await store.importJson(copy);
-    await sync.sync();
-    expect(server.runs.get('a').status).toBe('FINISHED');
-  });
 });
