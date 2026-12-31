@@ -22,14 +22,13 @@ export const BATCH = 5000;
 
 /** Calls my-running-tracker-api, which is served under /api of the same site. */
 export class RunApi {
-  constructor(private readonly key: string) {}
+  /** @param token gives the token of the signed-in user, for each request */
+  constructor(private readonly token: () => Promise<string>) {}
 
-  /** Fails with status 401 if the key is wrong. */
-  checkKey(): Promise<void> {
-    return this.call('GET', '/api/key');
-  }
-
-  /** Creates the run, or returns the existing one if the server already has it. */
+  /**
+   * Creates the run, or returns the existing one if the server already has it. Fails with
+   * status 403 if it belongs to another account.
+   */
   create(id: string, startedAt: number): Promise<RemoteRun> {
     return this.call('POST', RUNS, { id, startedAt: new Date(startedAt).toISOString() });
   }
@@ -102,7 +101,7 @@ export class RunApi {
     const response = await fetch(path, {
       method,
       headers: {
-        Authorization: `Bearer ${this.key}`,
+        Authorization: `Bearer ${await this.token()}`,
         ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
