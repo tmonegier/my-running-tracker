@@ -50,8 +50,19 @@ import { RunSync } from '../core/run-sync';
             autocapitalize="none"
             required
           />
-          <button type="button" [attr.aria-pressed]="visible()" (click)="visible.set(!visible())">
-            {{ visible() ? 'Hide' : 'Show' }}<span class="sr"> password</span>
+          <button
+            type="button"
+            aria-label="Show password"
+            [attr.aria-pressed]="visible()"
+            (click)="visible.set(!visible())"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12Z" />
+              <circle cx="12" cy="12" r="3" />
+              @if (visible()) {
+                <path d="M4 20 20 4" />
+              }
+            </svg>
           </button>
         </div>
         @if (creating()) {
@@ -95,20 +106,24 @@ import { RunSync } from '../core/run-sync';
       position: relative;
     }
     .password input {
-      padding-right: 84px;
+      padding-right: 56px;
     }
     .password button {
       position: absolute;
       right: 0;
+      width: 52px;
+      padding: 0;
       border: 0;
       color: var(--muted);
     }
-    .sr {
-      position: absolute;
-      clip-path: inset(50%);
-      width: 1px;
-      height: 1px;
-      overflow: hidden;
+    svg {
+      width: 24px;
+      height: 24px;
+      fill: none;
+      stroke: currentColor;
+      stroke-width: 2;
+      stroke-linecap: round;
+      stroke-linejoin: round;
     }
   `,
 })
