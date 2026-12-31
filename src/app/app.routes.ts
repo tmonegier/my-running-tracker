@@ -31,5 +31,11 @@ export const routes: Routes = [
     canActivate: [signedInGuard],
     loadComponent: () => import('./pages/progress').then((m) => m.ProgressPage),
   },
+  {
+    path: 'account',
+    title: 'Account',
+    canActivate: [signedInGuard],
+    loadComponent: () => import('./pages/account').then((m) => m.AccountPage),
+  },
   { path: '**', redirectTo: '' },
 ];

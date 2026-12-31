@@ -37,6 +37,13 @@ import { Tracker } from './core/tracker';
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20v-6M12 20V9M19 20V4" /></svg>
           Progress
         </a>
+        <a routerLink="/account" routerLinkActive="on" ariaCurrentWhenActive="page">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4.5 20c.8-4 3.7-6 7.5-6s6.7 2 7.5 6" />
+          </svg>
+          Account
+        </a>
       </nav>
     }
   `,
@@ -62,9 +69,11 @@ import { Tracker } from './core/tracker';
       padding-bottom: env(safe-area-inset-bottom);
     }
     a {
-      flex: 1;
+      flex: 1 1 auto;
+      min-width: 64px;
       max-width: 187px;
       padding: 8px 4px 10px;
+      white-space: nowrap;
       display: grid;
       justify-items: center;
       gap: 2px;

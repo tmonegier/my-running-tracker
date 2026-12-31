@@ -59,9 +59,6 @@ export class RunSync {
         }
       };
 
-      const here = new Set(this.store.runs().map((r) => r.id));
-      // A deleted run that is here again was restored from a backup.
-      this.setDeleted([...this.deleted].filter((id) => !here.has(id)));
       for (const id of [...this.deleted]) {
         await attempt(async () => {
           await api.remove(id);

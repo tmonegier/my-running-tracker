@@ -1,12 +1,6 @@
 import { Injectable, computed, signal } from '@angular/core';
 import { Draft, Run, TrackPoint } from './models';
 
-interface Backup {
-  app: 'running-tracker';
-  version: 1;
-  runs: (Run & { points: TrackPoint[] })[];
-}
-
 const DB_NAME = 'running-tracker';
 
 const done = (tx: IDBTransaction) =>
@@ -110,59 +104,4 @@ export class RunStore {
     tx.objectStore('draft').clear();
     await done(tx);
   }
-
-  async exportJson(): Promise<string> {
-    const runs = await Promise.all(
-      this.runs().map(async (r) => ({ ...r, points: await this.track(r.id) })),
-    );
-    return JSON.stringify({ app: 'running-tracker', version: 1, runs } satisfies Backup);
-  }
-
-  /** Adds the runs of a backup. A run already here is replaced, never duplicated. */
-  async importJson(text: string): Promise<number> {
-    const runs = parseBackup(text);
-    const db = await this.open();
-    const tx = db.transaction(['runs', 'tracks'], 'readwrite');
-    for (const { points, ...run } of runs) {
-      tx.objectStore('runs').put(run);
-      tx.objectStore('tracks').put(points, run.id);
-    }
-    await done(tx);
-    const ids = new Set(runs.map((r) => r.id));
-    this.all.update((l) => [
-      ...l.filter((r) => !ids.has(r.id)),
-      ...runs.map(({ points, ...r }) => r),
-    ]);
-    return ids.size;
-  }
-}
-
-export function parseBackup(text: string): Backup['runs'] {
-  const num = (v: unknown): v is number => typeof v === 'number' && isFinite(v) && v >= 0;
-  const coord = (v: unknown, max: number) => typeof v === 'number' && Math.abs(v) <= max;
-  let data: Backup;
-  try {
-    data = JSON.parse(text);
-  } catch {
-    throw new Error('This file is not a backup from this app.');
-  }
-  if (data?.app !== 'running-tracker' || data.version !== 1 || !Array.isArray(data.runs)) {
-    throw new Error('This file is not a backup from this app.');
-  }
-  const valid = data.runs.every(
-    (r) =>
-      r &&
-      typeof r.id === 'string' &&
-      r.id !== '' &&
-      num(r.startedAt) &&
-      num(r.durationMs) &&
-      num(r.distanceM) &&
-      (r.bestKmMs === null || num(r.bestKmMs)) &&
-      Array.isArray(r.splits) &&
-      r.splits.every((s) => s && num(s.distanceM) && num(s.durationMs)) &&
-      Array.isArray(r.points) &&
-      r.points.every((p) => p && coord(p.lat, 90) && coord(p.lng, 180) && num(p.t) && num(p.d)),
-  );
-  if (!valid) throw new Error('This backup is damaged, so nothing was imported.');
-  return data.runs;
 }
