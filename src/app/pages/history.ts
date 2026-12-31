@@ -66,8 +66,8 @@ import { RunSync } from '../core/run-sync';
             Enter your access key to keep a copy of your runs on your server. They are then sent on
             their own, also during a run.
           </p>
-          @if (sync.state() === 'refused') {
-            <p class="notice" role="alert">The server refused this key. Check it and try again.</p>
+          @if (keyError()) {
+            <p class="notice" role="alert">{{ keyError() }}</p>
           }
           <form (submit)="connect($event, key)">
             <input
@@ -79,7 +79,9 @@ import { RunSync } from '../core/run-sync';
               placeholder="Access key"
               required
             />
-            <button type="submit">Connect</button>
+            <button type="submit" [disabled]="sync.state() === 'checking'">
+              {{ sync.state() === 'checking' ? 'Checking…' : 'Connect' }}
+            </button>
           </form>
         }
       </section>
@@ -203,6 +205,19 @@ export class HistoryPage {
       groups.set(title, g);
     }
     return [...groups.values()];
+  });
+
+  protected readonly keyError = computed(() => {
+    switch (this.sync.state()) {
+      case 'refused':
+        return 'The server refused this key. Check it and try again.';
+      case 'offline':
+        return 'The server cannot be reached, so the key could not be checked. Try again.';
+      case 'failed':
+        return 'The server had a problem, so the key could not be checked. Try again later.';
+      default:
+        return '';
+    }
   });
 
   protected connect(event: Event, input: HTMLInputElement): void {

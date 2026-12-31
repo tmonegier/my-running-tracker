@@ -22,7 +22,9 @@ export class RunSync {
   private deleted = readIds(DELETED);
 
   readonly connected = computed(() => this.key() !== '');
-  readonly state = signal<'idle' | 'busy' | 'done' | 'offline' | 'refused' | 'failed'>('idle');
+  readonly state = signal<'idle' | 'checking' | 'busy' | 'done' | 'offline' | 'refused' | 'failed'>(
+    'idle',
+  );
   readonly waiting = computed(() => this.store.runs().filter((r) => !this.sent().has(r.id)).length);
 
   /** One operation at a time, so that a run is never sent and deleted at once. */
@@ -36,11 +38,17 @@ export class RunSync {
     void this.sync();
   }
 
-  /** Tries the key, and keeps it unless the server refuses it. */
+  /** Asks the server to check the key, and keeps it only if it is right. */
   async connect(key: string): Promise<void> {
     key = key.trim();
     // Other characters cannot be sent in a header, so they cannot be part of the key.
     if (!/^[\x21-\x7e]+$/.test(key)) return this.state.set('refused');
+    this.state.set('checking');
+    try {
+      await new RunApi(key).checkKey();
+    } catch (e) {
+      return this.fail(e);
+    }
     this.setKey(key);
     await this.sync();
   }
@@ -161,16 +169,17 @@ export class RunSync {
       } catch (e) {
         // The key was changed meanwhile, so this failure says nothing about the new one.
         if (this.key() !== key) return;
-        if (e instanceof ApiError && e.status === 401) {
-          this.setKey('');
-          this.state.set('refused');
-        } else {
-          this.state.set(e instanceof ApiError ? 'failed' : 'offline');
-        }
+        this.fail(e);
+        if (this.state() === 'refused') this.setKey('');
       }
     });
     this.queue = next;
     return next;
+  }
+
+  private fail(e: unknown): void {
+    if (!(e instanceof ApiError)) this.state.set('offline');
+    else this.state.set(e.status === 401 ? 'refused' : 'failed');
   }
 
   private setKey(key: string): void {

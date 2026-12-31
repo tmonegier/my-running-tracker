@@ -31,6 +31,7 @@ class FakeServer {
       new Response(body === undefined ? null : JSON.stringify(body), { status });
     if ((init.headers as Record<string, string>)['Authorization'] !== 'Bearer good')
       return reply(401);
+    if (pathname === '/api/key') return reply(204);
     const [, id, action] = pathname.replace('/api/runs', '').split('/');
     const body = init.body ? JSON.parse(init.body as string) : null;
     const summary = ({ points, ...r }: any) => ({ ...r, pointCount: points.length });
@@ -95,6 +96,18 @@ describe('RunSync', () => {
     await sync.connect('bad');
     expect(sync.state()).toBe('refused');
     expect(sync.connected()).toBe(false);
+    expect(server.requests).toEqual(['GET /api/key']);
+  });
+
+  it('does not keep a key that could not be checked', async () => {
+    const { sync } = await newDevice();
+    server.down = true;
+    await sync.connect('good');
+    expect(sync.state()).toBe('offline');
+    expect(sync.connected()).toBe(false);
+    server.down = false;
+    await sync.connect('good');
+    expect(sync.state()).toBe('done');
   });
 
   it('sends the runs recorded before connecting, and gives them to a new device', async () => {

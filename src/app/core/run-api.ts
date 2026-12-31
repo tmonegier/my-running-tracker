@@ -14,6 +14,7 @@ export interface RemoteRun extends Omit<Run, 'startedAt' | 'splits'> {
   pointCount: number;
 }
 
+const RUNS = '/api/runs';
 const TIMEOUT_MS = 30_000;
 const PAGE = 200;
 /** The most points the server takes or gives in one request. */
@@ -23,20 +24,25 @@ export const BATCH = 5000;
 export class RunApi {
   constructor(private readonly key: string) {}
 
+  /** Fails with status 401 if the key is wrong. */
+  checkKey(): Promise<void> {
+    return this.call('GET', '/api/key');
+  }
+
   /** Creates the run, or returns the existing one if the server already has it. */
   create(id: string, startedAt: number): Promise<RemoteRun> {
-    return this.call('POST', '', { id, startedAt: new Date(startedAt).toISOString() });
+    return this.call('POST', RUNS, { id, startedAt: new Date(startedAt).toISOString() });
   }
 
   addPoints(id: string, fromSeq: number, points: readonly TrackPoint[]): Promise<RemoteRun> {
-    return this.call('POST', `/${id}/points`, {
+    return this.call('POST', `${RUNS}/${id}/points`, {
       fromSeq,
       points: points.map((p) => ({ ...p, t: Math.round(p.t) })),
     });
   }
 
   finish(run: Run, pointCount: number): Promise<void> {
-    return this.call('POST', `/${run.id}/finish`, {
+    return this.call('POST', `${RUNS}/${run.id}/finish`, {
       pointCount,
       durationMs: Math.round(run.durationMs),
       distanceM: run.distanceM,
@@ -51,7 +57,7 @@ export class RunApi {
     for (;;) {
       const page = await this.call<{ total: number; runs: RemoteRun[] }>(
         'GET',
-        `?limit=${PAGE}&offset=${all.length}`,
+        `${RUNS}?limit=${PAGE}&offset=${all.length}`,
       );
       all.push(...page.runs);
       if (!page.runs.length || all.length >= page.total) return all;
@@ -59,12 +65,12 @@ export class RunApi {
   }
 
   async download(id: string): Promise<{ run: Run; points: TrackPoint[] }> {
-    const r = await this.call<RemoteRun & { splits: Split[] }>('GET', `/${id}`);
+    const r = await this.call<RemoteRun & { splits: Split[] }>('GET', `${RUNS}/${id}`);
     const points: TrackPoint[] = [];
     while (points.length < r.pointCount) {
       const page = await this.call<{ points: TrackPoint[] }>(
         'GET',
-        `/${id}/points?fromSeq=${points.length}&limit=${BATCH}`,
+        `${RUNS}/${id}/points?fromSeq=${points.length}&limit=${BATCH}`,
       );
       if (!page.points.length) break;
       points.push(...page.points);
@@ -86,14 +92,14 @@ export class RunApi {
   /** A run that is already gone counts as deleted. */
   async remove(id: string): Promise<void> {
     try {
-      await this.call('DELETE', `/${id}`);
+      await this.call('DELETE', `${RUNS}/${id}`);
     } catch (e) {
       if (!(e instanceof ApiError && e.status === 404)) throw e;
     }
   }
 
   private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
-    const response = await fetch(`/api/runs${path}`, {
+    const response = await fetch(path, {
       method,
       headers: {
         Authorization: `Bearer ${this.key}`,
