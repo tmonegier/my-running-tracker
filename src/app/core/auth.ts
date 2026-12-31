@@ -1,6 +1,7 @@
 import { Injectable, inject, signal } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { read, write } from './storage';
+import { Tracker } from './tracker';
 
 export interface User {
   id: string;
@@ -20,7 +21,6 @@ const TIMEOUT_MS = 30_000;
 const TOKEN_MS = 10 * 60_000;
 
 const USER = 'auth-user';
-const WELCOMED = 'auth-welcomed';
 
 /**
  * Who is signed in. The session itself is a cookie that scripts cannot read. The user is
@@ -31,14 +31,7 @@ export class Auth {
   readonly user = signal(readUser());
   /** The session ended by itself. */
   readonly expired = signal(false);
-  /** False until the user has signed in, or chosen not to. */
-  private welcomed = read(WELCOMED) !== null;
-
   private token: { value: string; until: number } | null = null;
-
-  get needsWelcome(): boolean {
-    return !this.user() && !this.welcomed;
-  }
 
   signIn(email: string, password: string): Promise<void> {
     return this.enter('/sign-in/email', { email, password });
@@ -56,11 +49,6 @@ export class Auth {
     if (response.status >= 500) throw new Error(`Neon Auth answered ${response.status}`);
     this.setUser(null);
     this.expired.set(false);
-    this.setWelcomed(false);
-  }
-
-  continueWithoutAccount(): void {
-    this.setWelcomed(true);
   }
 
   /** A token for the API. Fails with SignedOutError if the session of this user has ended. */
@@ -100,7 +88,6 @@ export class Auth {
     const { id, email } = answer.user;
     this.setUser({ id, email });
     this.expired.set(false);
-    this.setWelcomed(true);
   }
 
   private setUser(user: User | null): void {
@@ -108,16 +95,18 @@ export class Auth {
     this.user.set(user);
     write(USER, user && JSON.stringify(user));
   }
-
-  private setWelcomed(welcomed: boolean): void {
-    this.welcomed = welcomed;
-    write(WELCOMED, welcomed ? 'yes' : null);
-  }
 }
 
-/** Shows the sign-in screen the first time. Later it never stands between the user and a run. */
-export const welcomeGuard: CanActivateFn = () =>
-  inject(Auth).needsWelcome ? inject(Router).parseUrl('/sign-in') : true;
+/**
+ * Every screen needs an account, except while a run is in progress: a session that ends in the
+ * middle must not keep the user from finishing the run.
+ */
+export const signedInGuard: CanActivateFn = async () => {
+  const [auth, tracker, router] = [inject(Auth), inject(Tracker), inject(Router)];
+  if (auth.user()) return true;
+  await tracker.ready;
+  return tracker.status() !== 'idle' || router.parseUrl('/sign-in');
+};
 
 function call(method: string, path: string, body?: object): Promise<Response> {
   return fetch(URL + path, {

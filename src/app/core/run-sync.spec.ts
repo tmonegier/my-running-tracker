@@ -124,7 +124,6 @@ describe('RunSync', () => {
     await sync.sync();
     expect(auth.user()).toBeNull();
     expect(auth.expired()).toBe(true);
-    expect(auth.needsWelcome).toBe(false);
     await signIn();
     expect(sync.state()).toBe('done');
     expect(server.runs.get('a').user).toBe('me');
@@ -156,7 +155,7 @@ describe('RunSync', () => {
     await store.finish(run('a'), points(3));
     await signIn('me');
     await auth.signOut();
-    expect(auth.needsWelcome).toBe(true);
+    expect(auth.user()).toBeNull();
     await signIn('you');
     expect(sync.state()).toBe('done');
     expect(sync.waiting()).toBe(0);

@@ -1,7 +1,8 @@
-import { Component, inject } from '@angular/core';
+import { Component, effect, inject } from '@angular/core';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { map } from 'rxjs';
+import { Auth } from './core/auth';
 import { formatDuration, formatKm } from './core/format';
 import { Tracker } from './core/tracker';
 
@@ -10,7 +11,7 @@ import { Tracker } from './core/tracker';
   imports: [RouterOutlet, RouterLink, RouterLinkActive],
   template: `
     <main><router-outlet /></main>
-    @if (!signingIn()) {
+    @if (!signingIn() || tracker.status() !== 'idle') {
       <nav aria-label="Main">
         <a
           routerLink="/"
@@ -96,10 +97,23 @@ import { Tracker } from './core/tracker';
 export class App {
   protected readonly tracker = inject(Tracker);
   private readonly router = inject(Router);
-  /** The sign-in screen has the whole page. */
+  private readonly auth = inject(Auth);
+  /** The sign-in screen has the whole page, unless a run is in progress. */
   protected readonly signingIn = toSignal(
     this.router.events.pipe(map(() => this.router.url === '/sign-in')),
   );
   protected readonly km = formatKm;
   protected readonly time = formatDuration;
+
+  constructor() {
+    // The session can end while a screen is open. A run in progress can still be finished.
+    effect(() => {
+      if (this.auth.expired() && this.tracker.status() === 'idle') {
+        void this.tracker.ready.then(() => {
+          if (this.tracker.status() === 'idle') return this.router.navigateByUrl('/sign-in');
+          return;
+        });
+      }
+    });
+  }
 }

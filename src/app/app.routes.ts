@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { welcomeGuard } from './core/auth';
+import { signedInGuard } from './core/auth';
 
 export const routes: Routes = [
   {
@@ -10,24 +10,25 @@ export const routes: Routes = [
   {
     path: '',
     title: 'Run',
-    canActivate: [welcomeGuard],
+    canActivate: [signedInGuard],
     loadComponent: () => import('./pages/record').then((m) => m.RecordPage),
   },
   {
     path: 'history',
     title: 'History',
-    canActivate: [welcomeGuard],
+    canActivate: [signedInGuard],
     loadComponent: () => import('./pages/history').then((m) => m.HistoryPage),
   },
   {
     path: 'history/:id',
     title: 'Run details',
+    canActivate: [signedInGuard],
     loadComponent: () => import('./pages/run-detail').then((m) => m.RunDetailPage),
   },
   {
     path: 'progress',
     title: 'Progress',
-    canActivate: [welcomeGuard],
+    canActivate: [signedInGuard],
     loadComponent: () => import('./pages/progress').then((m) => m.ProgressPage),
   },
   { path: '**', redirectTo: '' },

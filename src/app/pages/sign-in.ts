@@ -10,8 +10,11 @@ import { RunSync } from '../core/run-sync';
       <header>
         <img src="icon.svg" alt="" width="56" height="56" />
         <h1>{{ creating() ? 'Create your account' : 'Sign in' }}</h1>
-        <p class="muted">Your runs are then saved online too, and follow you to a new phone.</p>
+        <p class="muted">Your runs are saved in your account, and follow you to a new phone.</p>
       </header>
+      @if (auth.expired()) {
+        <p class="notice" role="status">Your session has ended. Sign in again to continue.</p>
+      }
 
       <div class="segmented">
         <button type="button" [attr.aria-pressed]="!creating()" (click)="show(false)">
@@ -59,10 +62,6 @@ import { RunSync } from '../core/run-sync';
         }
         <button type="submit" class="big primary" [disabled]="busy()">{{ action() }}</button>
       </form>
-
-      <button type="button" class="plain" [disabled]="busy()" (click)="skip()">
-        Continue without an account
-      </button>
     </div>
   `,
   styles: `
@@ -111,14 +110,10 @@ import { RunSync } from '../core/run-sync';
       height: 1px;
       overflow: hidden;
     }
-    .plain {
-      border: 0;
-      color: var(--muted);
-    }
   `,
 })
 export class SignInPage {
-  private readonly auth = inject(Auth);
+  protected readonly auth = inject(Auth);
   private readonly sync = inject(RunSync);
   private readonly router = inject(Router);
 
@@ -152,10 +147,5 @@ export class SignInPage {
     } finally {
       this.busy.set(false);
     }
-  }
-
-  protected skip(): void {
-    this.auth.continueWithoutAccount();
-    void this.router.navigateByUrl('/', { replaceUrl: true });
   }
 }

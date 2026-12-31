@@ -29,14 +29,15 @@ Another host needs the same rules, and its address in the trusted domains of Neo
   front. The app keeps the screen on during a run, and "Lock screen" shows a black page that ignores
   touches in a pocket. After an interruption, the missing part counts as a straight line and is
   dotted on the map.
-- **Runs are saved on the device first** (IndexedDB), so recording works without a network. Once
-  you sign in, the app also sends them to
+- **Runs are saved on the device first** (IndexedDB), so recording works without a network. The
+  app then sends them to
   [my-running-tracker-api](https://github.com/tmonegier/my-running-tracker-api): new points every
   15 seconds during a run, and the summary at the end. Whatever could not be sent goes out the next
   time. Runs that are only on the server are fetched, so a new phone gets the whole history.
-- **An account is optional.** The sign-in screen shows once, and later from History. Accounts and
-  passwords are kept by [Neon Auth](https://neon.com/docs/auth/overview). Signing out leaves the
-  runs on the phone, so the next person to sign in there sees them too.
+- **An account is needed.** Once signed in, the app also works without a network. If the session
+  ends during a run, the run can still be finished. Accounts and passwords are kept by
+  [Neon Auth](https://neon.com/docs/auth/overview). Signing out leaves the runs on the phone, so
+  the next person to sign in there sees them too.
 - A run deleted on one device stays on the others that already have it.
 - **Imprecise GPS points** count for less instead of being dropped, up to 40 m. The colored point shows
   the accuracy: green up to 5 m, orange up to 15 m, red beyond.

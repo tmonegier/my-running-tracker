@@ -13,6 +13,7 @@ import {
 import { Run } from '../core/models';
 import { RunStore } from '../core/run-store';
 import { RunSync } from '../core/run-sync';
+import { Tracker } from '../core/tracker';
 
 @Component({
   selector: 'app-history',
@@ -61,7 +62,13 @@ import { RunSync } from '../core/run-sync';
             <button type="button" [disabled]="sync.state() === 'busy'" (click)="sync.sync()">
               Sync now
             </button>
-            <button type="button" [disabled]="leaving()" (click)="signOut()">Sign out</button>
+            <button
+              type="button"
+              [disabled]="leaving() || tracker.status() !== 'idle'"
+              (click)="signOut()"
+            >
+              Sign out
+            </button>
           </div>
           @if (signOutFailed()) {
             <p class="notice" role="alert">
@@ -69,13 +76,7 @@ import { RunSync } from '../core/run-sync';
             </p>
           }
         } @else {
-          <p class="muted">
-            {{
-              auth.expired()
-                ? 'Your session has ended. Sign in again to keep saving your runs online.'
-                : 'Your runs are only on this device. Sign in to save them online too.'
-            }}
-          </p>
+          <p class="muted">Your session has ended. Sign in again to save your runs online.</p>
           <a class="button" routerLink="/sign-in">Sign in</a>
         }
       </section>
@@ -153,6 +154,8 @@ export class HistoryPage {
   protected readonly store = inject(RunStore);
   protected readonly sync = inject(RunSync);
   protected readonly auth = inject(Auth);
+  /** Signing out waits until the run in progress is finished. */
+  protected readonly tracker = inject(Tracker);
   private readonly router = inject(Router);
   protected readonly leaving = signal(false);
   protected readonly signOutFailed = signal(false);
