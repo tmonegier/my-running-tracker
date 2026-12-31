@@ -18,13 +18,21 @@ Publish `dist/running-tracker/browser` on any static host, open it on the phone,
 "Add to Home screen". URLs use `#`, so no rewrite rule is needed. If the app is not at the root of
 the domain, build with `npx ng build --base-href /folder/`.
 
+The app calls the API under `/api` of its own address. `vercel.json` forwards that to the live API,
+and `proxy.conf.json` to `localhost:8080` during development. Another host needs the same rule.
+
 ## Good to know
 
 - **The screen must stay on.** A web app gets no GPS while the phone is locked or another app is in
   front. The app keeps the screen on during a run, and "Lock screen" shows a black page that ignores
   touches in a pocket. After an interruption, the missing part counts as a straight line and is
   dotted on the map.
-- **Runs stay on the device** (IndexedDB). Use History > Backup to save or move them.
+- **Runs are saved on the device first** (IndexedDB), so recording works without a network. With an
+  access key, entered in History, the app also sends them to
+  [my-running-tracker-api](https://github.com/tmonegier/my-running-tracker-api): new points every
+  15 seconds during a run, and the summary at the end. Whatever could not be sent goes out the next
+  time. Runs that are only on the server are fetched, so a new phone gets the whole history.
+- A run deleted on one device stays on the others that already have it.
 - **Imprecise GPS points** count for less instead of being dropped, up to 40 m. The colored point shows
   the accuracy: green up to 5 m, orange up to 15 m, red beyond.
 - Map images come from OpenStreetMap, so its servers see which area is displayed. Their free tile
@@ -35,5 +43,6 @@ the domain, build with `npx ng build --base-href /folder/`.
 - `src/app/core/geo.ts`: filters GPS errors, measures distance, splits and best kilometre
 - `src/app/core/tracker.ts`: the run in progress (GPS, pause, screen, recovery)
 - `src/app/core/run-store.ts`: storage and backup
+- `src/app/core/run-sync.ts`, `run-api.ts`: copy of the runs on the server
 - `src/app/core/stats.ts`: weekly and monthly progress, personal bests
 - `src/app/pages`, `src/app/shared`: screens, map and chart

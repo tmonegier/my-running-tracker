@@ -21,7 +21,7 @@ const result = <T>(req: IDBRequest<T>) =>
     req.onerror = () => reject(req.error);
   });
 
-/** Runs are kept in IndexedDB, on this device only. */
+/** Runs are kept in IndexedDB, on this device. RunSync copies them to the server. */
 @Injectable({ providedIn: 'root' })
 export class RunStore {
   private readonly all = signal<Run[]>([]);
@@ -71,6 +71,16 @@ export class RunStore {
     this.all.update((l) => [...l.filter((r) => r.id !== run.id), run]);
     // Asks the browser not to clear the data when storage runs low.
     navigator.storage?.persist?.().catch(() => undefined);
+  }
+
+  /** Adds a run that comes from the server. */
+  async add(run: Run, points: TrackPoint[]): Promise<void> {
+    const db = await this.open();
+    const tx = db.transaction(['runs', 'tracks'], 'readwrite');
+    tx.objectStore('runs').put(run);
+    tx.objectStore('tracks').put(points, run.id);
+    await done(tx);
+    this.all.update((l) => [...l.filter((r) => r.id !== run.id), run]);
   }
 
   async remove(id: string): Promise<void> {

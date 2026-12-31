@@ -10,6 +10,7 @@ import {
   paceOf,
 } from '../core/format';
 import { RunStore } from '../core/run-store';
+import { RunSync } from '../core/run-sync';
 import { RouteMap } from '../shared/route-map';
 
 @Component({
@@ -217,6 +218,7 @@ export class RunDetailPage {
   /** From the URL. */
   readonly id = input.required<string>();
   protected readonly store = inject(RunStore);
+  private readonly sync = inject(RunSync);
   private readonly router = inject(Router);
 
   protected readonly run = computed(() => this.store.runs().find((r) => r.id === this.id()));
@@ -248,7 +250,9 @@ export class RunDetailPage {
 
   protected async remove(): Promise<void> {
     try {
-      await this.store.remove(this.id());
+      const id = this.id();
+      await this.store.remove(id);
+      void this.sync.forget(id);
       await this.router.navigate(['/history']);
     } catch {
       this.failed.set(true);
