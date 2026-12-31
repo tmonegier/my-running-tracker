@@ -19,9 +19,10 @@ Publish `dist/running-tracker/browser` on any static host, open it on the phone,
 the domain, build with `npx ng build --base-href /folder/`.
 
 The app calls the API under `/api` of its own address. `vercel.json` forwards that to the live API,
-and `proxy.conf.json` to `localhost:8080` during development. Both also forward `/neondb/auth` to
-Neon Auth, so that its session cookie belongs to the app's address: browsers block it otherwise.
-Another host needs the same rules, and its address in the trusted domains of Neon Auth.
+and `proxy.conf.json` to `localhost:8080` during development. Requests to `/neondb/auth` go to Neon
+Auth, so that its session cookie belongs to the app's address: browsers block it otherwise. On
+Vercel, the function `api/neon-auth.mjs` forwards them. Another host needs the same, and its
+address in the trusted domains of Neon Auth.
 
 ## Good to know
 
