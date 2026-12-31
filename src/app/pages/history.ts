@@ -11,6 +11,7 @@ import {
 } from '../core/format';
 import { Run } from '../core/models';
 import { RunStore } from '../core/run-store';
+import { RunSync } from '../core/run-sync';
 
 @Component({
   selector: 'app-history',
@@ -51,10 +52,43 @@ import { RunStore } from '../core/run-store';
       }
 
       <section class="backup">
+        <h2>Online copy</h2>
+        @if (sync.connected()) {
+          <p role="status">{{ syncText() }}</p>
+          <div>
+            <button type="button" [disabled]="sync.state() === 'busy'" (click)="sync.sync()">
+              Sync now
+            </button>
+            <button type="button" (click)="sync.disconnect()">Disconnect</button>
+          </div>
+        } @else {
+          <p class="muted">
+            Enter your access key to keep a copy of your runs on your server. They are then sent on
+            their own, also during a run.
+          </p>
+          @if (sync.state() === 'refused') {
+            <p class="notice" role="alert">The server refused this key. Check it and try again.</p>
+          }
+          <form (submit)="connect($event, key)">
+            <input
+              #key
+              type="password"
+              name="key"
+              autocomplete="current-password"
+              aria-label="Access key"
+              placeholder="Access key"
+              required
+            />
+            <button type="submit">Connect</button>
+          </form>
+        }
+      </section>
+
+      <section class="backup">
         <h2>Backup</h2>
         <p class="muted">
-          Runs are stored on this device only. Clearing the browser's data deletes them, so save a
-          copy from time to time.
+          Clearing the browser's data deletes the runs on this device. You can save them all to a
+          file.
         </p>
         <div>
           <button type="button" [disabled]="!store.runs().length" (click)="save()">
@@ -112,6 +146,22 @@ import { RunStore } from '../core/run-store';
     .backup {
       margin-top: 12px;
     }
+    form {
+      display: flex;
+      gap: 12px;
+      width: 100%;
+    }
+    form input {
+      flex: 1;
+      min-width: 0;
+      min-height: 48px;
+      padding: 10px 14px;
+      font: inherit;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--axis);
+      border-radius: 10px;
+    }
     .backup div {
       display: flex;
       flex-wrap: wrap;
@@ -121,7 +171,22 @@ import { RunStore } from '../core/run-store';
 })
 export class HistoryPage {
   protected readonly store = inject(RunStore);
+  protected readonly sync = inject(RunSync);
   protected readonly message = signal('');
+  protected readonly syncText = computed(() => {
+    const n = this.sync.waiting();
+    const waiting = n ? ` ${n} ${n === 1 ? 'run is' : 'runs are'} not sent yet.` : '';
+    switch (this.sync.state()) {
+      case 'busy':
+        return 'Syncing…';
+      case 'offline':
+        return `The server cannot be reached.${waiting} The app will try again.`;
+      case 'failed':
+        return `The server had a problem.${waiting} Try again later.`;
+      default:
+        return waiting.trim() || 'Your runs are saved on your server.';
+    }
+  });
   protected readonly km = formatKm;
   protected readonly time = formatDuration;
   protected readonly day = formatDay;
@@ -139,6 +204,11 @@ export class HistoryPage {
     }
     return [...groups.values()];
   });
+
+  protected connect(event: Event, input: HTMLInputElement): void {
+    event.preventDefault();
+    void this.sync.connect(input.value);
+  }
 
   protected async save(): Promise<void> {
     try {
@@ -163,6 +233,7 @@ export class HistoryPage {
     try {
       const n = await this.store.importJson(await file.text());
       this.message.set(`${n} ${n === 1 ? 'run' : 'runs'} restored.`);
+      void this.sync.sync();
     } catch (e) {
       this.message.set(e instanceof Error ? e.message : 'The copy could not be restored.');
     }

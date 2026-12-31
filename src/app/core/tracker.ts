@@ -2,17 +2,20 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { TrackBuilder, bestKilometreMs, computeSplits, currentPace } from './geo';
 import { Run, TrackPoint } from './models';
 import { RunStore } from './run-store';
+import { RunSync } from './run-sync';
 
 export type GpsState =
   'off' | 'searching' | 'good' | 'weak' | 'denied' | 'unavailable' | 'insecure';
 
 const DRAFT_EVERY_MS = 5000;
+const SEND_EVERY_MS = 15_000;
 const STALE_FIX_MS = 12_000;
 
 /** Records a run. Lives outside the pages, so browsing the app never stops it. */
 @Injectable({ providedIn: 'root' })
 export class Tracker {
   private readonly store = inject(RunStore);
+  private readonly sync = inject(RunSync);
 
   readonly status = signal<'idle' | 'running' | 'paused'>('idle');
   readonly recovered = signal(false);
@@ -50,6 +53,7 @@ export class Tracker {
   private watchId: number | null = null;
   private timer: ReturnType<typeof setInterval> | null = null;
   private lastDraftAt = 0;
+  private lastSentAt = 0;
   /** The run page is open, so GPS may be on without a run. */
   private wanted = false;
   private wakeLock: WakeLockSentinel | null = null;
@@ -155,6 +159,7 @@ export class Tracker {
     };
     await this.store.finish(run, points);
     this.reset();
+    void this.sync.sync();
     return run.id;
   }
 
@@ -162,6 +167,7 @@ export class Tracker {
     this.pause();
     await this.store.clearDraft();
     this.reset();
+    void this.sync.forget(this.id);
   }
 
   private reset(): void {
@@ -228,8 +234,16 @@ export class Tracker {
 
   private tick(): void {
     this.now.set(Date.now());
-    if (this.status() === 'running' && Date.now() - this.lastDraftAt >= DRAFT_EVERY_MS)
-      this.saveDraft();
+    if (this.status() !== 'running') return;
+    if (Date.now() - this.lastDraftAt >= DRAFT_EVERY_MS) this.saveDraft();
+    if (Date.now() - this.lastSentAt >= SEND_EVERY_MS) {
+      this.lastSentAt = Date.now();
+      this.sync.sendLive({
+        id: this.id,
+        startedAt: this.startedAt,
+        points: this.builder.points,
+      });
+    }
   }
 
   private saveDraft(): void {
