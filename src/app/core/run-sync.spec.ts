@@ -18,13 +18,15 @@ const run = (id: string): Run => ({
   hasGap: false,
 });
 
-/** Behaves like my-running-tracker-api and Neon Auth. A token is the id of the user. */
+/** Behaves like my-running-tracker-api and Neon Auth. A token is the id of the user and its end. */
 class FakeServer {
   runs = new Map<string, any>();
   requests: string[] = [];
   down = false;
   /** The user whose session cookie the browser has. */
   session: string | null = null;
+  tokens = 0;
+  refused = 0;
 
   readonly fetch = async (url: string, init: RequestInit): Promise<Response> => {
     if (this.down) throw new TypeError('Failed to fetch');
@@ -35,12 +37,17 @@ class FakeServer {
       if (pathname.endsWith('/sign-in/email')) this.session = JSON.parse(init.body as string).email;
       if (pathname.endsWith('/sign-out')) this.session = null;
       const user = { id: this.session, email: this.session };
-      return this.session
-        ? reply(200, { user }, { 'set-auth-jwt': this.session })
-        : new Response('null');
+      if (!this.session) return new Response('null');
+      if (pathname.endsWith('/get-session')) this.tokens++;
+      const token = `${this.session} ${Date.now() + 15 * 60_000}`;
+      return reply(200, { user }, { 'set-auth-jwt': token });
+    }
+    const [, user, end] = (init.headers as Record<string, string>)['Authorization'].split(' ');
+    if (Number(end) < Date.now()) {
+      this.refused++;
+      return reply(401);
     }
     this.requests.push(`${init.method} ${pathname.replace('/api/runs', '')}`);
-    const user = (init.headers as Record<string, string>)['Authorization'].replace('Bearer ', '');
     const mine = [...this.runs.values()].filter((r) => r.user === user);
     const [, id, action] = pathname.replace('/api/runs', '').split('/');
     const body = init.body ? JSON.parse(init.body as string) : null;
@@ -192,6 +199,42 @@ describe('RunSync', () => {
     await sync.sync();
     expect(server.requests.slice(0, 2)).toEqual(['POST /a/points', 'POST /a/finish']);
     expect(server.runs.get('a').points).toEqual(points(5));
+  });
+
+  describe('on a long run', () => {
+    beforeEach(() => vi.useFakeTimers({ toFake: ['Date'] }));
+    afterEach(() => vi.useRealTimers());
+
+    const send = async (sync: RunSync, minute: number) => {
+      sync.sendLive({ id: 'a', startedAt: 1_800_000_000_000, points: points(minute) });
+      await vi.waitFor(() => expect(server.runs.get('a')?.points.length).toBe(minute), {
+        interval: 1,
+      });
+    };
+
+    it('renews the token before it runs out', async () => {
+      const { auth, sync, signIn } = await newDevice();
+      await signIn();
+      for (let minute = 1; minute <= 300; minute++) {
+        vi.setSystemTime(Date.now() + 60_000);
+        await send(sync, minute);
+      }
+      expect(server.tokens).toBeGreaterThan(20);
+      expect(server.refused).toBe(0);
+      expect(auth.user()).not.toBeNull();
+    });
+
+    it('gets a new token at once when the server refuses it', async () => {
+      const { auth, sync, signIn } = await newDevice();
+      await signIn();
+      await send(sync, 1);
+      // The clock of the phone was ahead when it got the token, so it keeps it for too long.
+      (auth as any).token.until += 3_600_000;
+      vi.setSystemTime(Date.now() + 20 * 60_000);
+      await send(sync, 2);
+      expect(server.refused).toBe(1);
+      expect(auth.user()).not.toBeNull();
+    });
   });
 
   it('replaces points that this device lost in a crash', async () => {

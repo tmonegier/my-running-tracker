@@ -51,10 +51,14 @@ export class Auth {
     this.expired.set(false);
   }
 
-  /** A token for the API. Fails with SignedOutError if the session of this user has ended. */
-  async apiToken(userId: string): Promise<string> {
+  /**
+   * A token for the API. Fetching one also extends the session, so it does not end while the app
+   * is in use. Fails with SignedOutError if the session of this user has ended.
+   * @param renew the API refused the last token, so get a new one
+   */
+  async apiToken(userId: string, renew = false): Promise<string> {
     if (this.user()?.id !== userId) throw new SignedOutError();
-    if (this.token && this.token.until > Date.now()) return this.token.value;
+    if (!renew && this.token && this.token.until > Date.now()) return this.token.value;
     const response = await call('GET', '/get-session');
     if (!response.ok) throw new Error(`Neon Auth answered ${response.status}`);
     const session: { user: User } | null = await response.json();
@@ -69,11 +73,6 @@ export class Auth {
     if (!value) throw new Error('Neon Auth gave no token');
     this.token = { value, until: Date.now() + TOKEN_MS };
     return value;
-  }
-
-  /** Call when the API refuses the token, so that the next request gets a new one. */
-  dropToken(): void {
-    this.token = null;
   }
 
   private async enter(path: string, body: object): Promise<void> {

@@ -157,7 +157,7 @@ export class RunSync {
         write(OWNER, user.id);
       }
       try {
-        await work(new RunApi(() => this.auth.apiToken(user.id)));
+        await work(new RunApi((renew) => this.auth.apiToken(user.id, renew)));
       } catch (e) {
         this.fail(e);
       }
@@ -168,7 +168,6 @@ export class RunSync {
 
   private fail(e: unknown): void {
     if (e instanceof SignedOutError) return this.state.set('idle');
-    if (e instanceof ApiError && e.status === 401) this.auth.dropToken();
     this.state.set(e instanceof ApiError ? 'failed' : 'offline');
   }
 

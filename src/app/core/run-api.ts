@@ -22,8 +22,8 @@ export const BATCH = 5000;
 
 /** Calls my-running-tracker-api, which is served under /api of the same site. */
 export class RunApi {
-  /** @param token gives the token of the signed-in user, for each request */
-  constructor(private readonly token: () => Promise<string>) {}
+  /** @param token gives the token of the signed-in user, for each request, or a new one */
+  constructor(private readonly token: (renew: boolean) => Promise<string>) {}
 
   /**
    * Creates the run, or returns the existing one if the server already has it. Fails with
@@ -97,16 +97,18 @@ export class RunApi {
     }
   }
 
-  private async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async call<T>(method: string, path: string, body?: unknown, renew = false): Promise<T> {
     const response = await fetch(path, {
       method,
       headers: {
-        Authorization: `Bearer ${await this.token()}`,
+        Authorization: `Bearer ${await this.token(renew)}`,
         ...(body ? { 'Content-Type': 'application/json' } : {}),
       },
       body: body ? JSON.stringify(body) : undefined,
       signal: AbortSignal.timeout(TIMEOUT_MS),
     });
+    // The token ran out early, for example because the clock of the phone was changed.
+    if (response.status === 401 && !renew) return this.call(method, path, body, true);
     if (!response.ok) throw new ApiError(response.status);
     return (response.status === 204 ? undefined : await response.json()) as T;
   }
